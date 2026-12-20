@@ -33,6 +33,7 @@ run('regressions', '', read('regressions.lua'));
 run('settings and layout', '', read('settings.lua'));
 run('render review', '', read('review.lua'));
 run('UI review', '', read('ui-review.lua'));
+run('curve styling', '', read('curves.lua'));
 
 for (const [name, setup] of Object.entries({
   missingNamespace: 'C_CombatText=nil',
@@ -82,6 +83,8 @@ if (process.argv.includes('--mutations')) {
     ['draft protection disabled', 'if dirty or e:HasFocus() then return end', '', 'ui-review.lua'],
     ['preview priority isolation removed', 'if preview then importance = importance - 4 end', '', 'review.lua'],
     ['preview cleanup removed', 'if active[i].preview then discard(i) end', '', 'review.lua'],
+    ['amount curve styling bypassed', 'colorOverride = evaluateSecretAmountColor(mtype, value, opts)', 'colorOverride = nil', 'curves.lua'],
+    ['boolean curve styling bypassed', 'colorOverride = evaluateSecretBoolColor(a3, TYPES.DAMAGE_CRIT, opts)', 'colorOverride = nil', 'curves.lua'],
   ];
   for (const [name, before, after, driver = 'settings.lua'] of mutations) {
     assert.ok(addon.includes(before), `mutation target missing: ${name}`);

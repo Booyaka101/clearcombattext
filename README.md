@@ -66,7 +66,11 @@ checked before use. Combat event handling uses no protected calls or per-event
 probe closures. A protected call remains for infrequent unit binding.
 
 Secret payloads are passed to the text widget without length checks, comparisons
-against their contents, or arithmetic. Consolidation only uses values confirmed
+against their contents, or arithmetic. When Blizzard's `C_CurveUtil` API is available
+(`CreateColorCurve` and `EvaluateColorFromBoolean`), secret damage/heal amounts and
+secret mitigation critical flags are styled natively in C++ with zero Lua branching,
+falling back cleanly to static event colors on older builds or when custom area colors
+are enabled. Consolidation only uses values confirmed
 public by `issecretvalue`. On older betas without that detector, all combat
 payloads are display-only and consolidation is disabled. Existing shared-anchor
 settings migrate to two separate positions on first login.
@@ -83,8 +87,10 @@ font size each frame.
 
 The API does not supply spell identifiers for per-spell icons. Low-health,
 low-mana and rune-readiness detection are not implemented. A partial mitigation
-line shows damage taken and the mitigated amount; secret critical flags are not
-inspected. Resource colors are only selected when the resource token is public.
+line shows damage taken and the mitigated amount; secret critical flags are styled
+natively via `C_CurveUtil.EvaluateColorFromBoolean` when available (and fall back to
+base mitigation color on older builds without `C_CurveUtil`) without ever branching in
+Lua. Resource colors are only selected when the resource token is public.
 
 From the author of [wow-secret-lint](https://github.com/Booyaka101/wow-secret-lint)
 and [WhyHidden](https://github.com/Booyaka101/whyhidden). This is the third side
@@ -102,8 +108,11 @@ Settings coverage includes profile snapshots, category filters before payload
 access, mixed-size spacing in all directions, priority replacement, preview
 termination and UI callbacks. Review fixtures cover expiry before the next update,
 fixed consolidation windows, preview isolation, maximum-size row reuse, screen
-resizing, draft preservation and profile confirmations. `npm run test:mutations`
-also verifies that fourteen deliberate regressions are rejected by the tests.
+resizing, draft preservation and profile confirmations. Curve styling fixtures cover
+`C_CurveUtil.CreateColorCurve`, `EvaluateColorFromBoolean`, `EvaluateUnpacked`, custom
+color override precedence, dynamic API availability, and graceful fallback across
+degraded/older builds. `npm run test:mutations`
+also verifies that sixteen deliberate regressions are rejected by the tests.
 
 Payload mappings follow Blizzard's
 [combat-text handler](https://github.com/Gethe/wow-ui-source/blob/18c6d677b605b312f3d813d498404631fb941977/Interface/AddOns/Blizzard_CombatText/Shared/CombatText.lua).
