@@ -141,6 +141,120 @@ local RESOURCE_TYPES = {
 }
 TYPES.ENERGIZE, TYPES.PERIODIC_ENERGIZE = DEFAULT, DEFAULT
 
+-- Native C++ C_CurveUtil styling for secret combat payloads (zero Lua branching).
+-- Falls back cleanly to static TYPES colors on older builds without C_CurveUtil.
+local CURVE_STOPS = {
+    incoming = {
+        { 0,     1.00, 0.95, 0.70 },
+        { 5000,  1.00, 0.78, 0.25 },
+        { 25000, 1.00, 0.35, 0.15 },
+    },
+    gains = {
+        { 0,     0.25, 0.85, 0.25 },
+        { 5000,  0.10, 0.98, 0.35 },
+        { 25000, 0.15, 1.00, 0.72 },
+    },
+}
+
+local curveCache = { createFn = nil, colorFn = nil, curves = {} }
+
+local function isCallableObject(obj)
+    local t = type(obj)
+    return t == "table" or t == "userdata"
+end
+
+local function makeColorRGBA(style)
+    local makeColor = CreateColor
+    if type(makeColor) ~= "function" then return nil end
+    local c = style.color
+    return makeColor(c[1], c[2], c[3], style.dim and 0.75 or 1)
+end
+
+local function getAmountColorCurve(streamKey, dim)
+    local createCurve = C_CurveUtil and C_CurveUtil.CreateColorCurve
+    local makeColor = CreateColor
+    if type(createCurve) ~= "function" or type(makeColor) ~= "function" then return nil end
+    if curveCache.createFn ~= createCurve or curveCache.colorFn ~= makeColor then
+        curveCache.createFn = createCurve
+        curveCache.colorFn = makeColor
+        curveCache.curves = {}
+    end
+    local cacheKey = streamKey .. (dim and ":dim" or "")
+    local cached = curveCache.curves[cacheKey]
+    if cached ~= nil then return cached or nil end
+    local stops = CURVE_STOPS[streamKey]
+    if not stops then return nil end
+    local curve = createCurve()
+    if not isCallableObject(curve) or type(curve.AddPoint) ~= "function"
+        or (type(curve.Evaluate) ~= "function" and type(curve.EvaluateUnpacked) ~= "function") then
+        curveCache.curves[cacheKey] = false
+        return nil
+    end
+    local linear = Enum and Enum.LuaCurveType and Enum.LuaCurveType.Linear
+    if linear ~= nil and type(curve.SetType) == "function" then
+        curve:SetType(linear)
+    end
+    local alpha = dim and 0.75 or 1
+    for _, stop in ipairs(stops) do
+        local colorObj = makeColor(stop[2], stop[3], stop[4], alpha)
+        if not colorObj then
+            curveCache.curves[cacheKey] = false
+            return nil
+        end
+        curve:AddPoint(stop[1], colorObj)
+    end
+    curveCache.curves[cacheKey] = curve
+    return curve
+end
+
+local function evaluateSecretAmountColor(mtype, value, opts)
+    if options.customColors then return nil end
+    local streamKey = INCOMING[mtype] and "incoming" or "gains"
+    local curve = getAmountColorCurve(streamKey, opts and opts.dim)
+    if not curve then return nil end
+    if type(curve.Evaluate) == "function" then
+        local colorObj = curve:Evaluate(value)
+        if isCallableObject(colorObj) and type(colorObj.GetRGBA) == "function" then
+            return colorObj
+        end
+    end
+    if type(curve.EvaluateUnpacked) == "function" then
+        local r, g, b, a = curve:EvaluateUnpacked(value)
+        if r ~= nil and g ~= nil and b ~= nil then
+            return { r, g, b, a }
+        end
+    end
+    return nil
+end
+
+local function evaluateSecretBoolColor(flag, trueStyle, falseStyle)
+    if options.customColors then return nil end
+    local evalBool = C_CurveUtil and C_CurveUtil.EvaluateColorFromBoolean
+    if type(evalBool) ~= "function" then return nil end
+    local onTrue = makeColorRGBA(trueStyle)
+    local onFalse = makeColorRGBA(falseStyle)
+    if not onTrue or not onFalse then return nil end
+    local colorObj = evalBool(flag, onTrue, onFalse)
+    if isCallableObject(colorObj) and type(colorObj.GetRGBA) == "function" then
+        return colorObj
+    end
+    return nil
+end
+
+local function applyTextColor(fs, colorOverride, fallbackColor, fallbackAlpha)
+    if colorOverride ~= nil then
+        if isCallableObject(colorOverride) and type(colorOverride.GetRGBA) == "function" then
+            fs:SetTextColor(colorOverride:GetRGBA())
+            return
+        end
+        if type(colorOverride) == "table" and colorOverride[1] ~= nil then
+            fs:SetTextColor(colorOverride[1], colorOverride[2], colorOverride[3], colorOverride[4])
+            return
+        end
+    end
+    fs:SetTextColor(fallbackColor[1], fallbackColor[2], fallbackColor[3], fallbackAlpha)
+end
+
 local CATEGORIES = {}
 for name in pairs(TYPES) do
     if name:find("AURA", 1, true) and name ~= "PERIODICAURA_DAMAGE" then CATEGORIES[name] = "auras" end
@@ -354,7 +468,7 @@ local function layout(now)
     end
 end
 
-render = function(now, mtype, text, opts, preview)
+render = function(now, mtype, text, opts, preview, colorOverride)
     if not allowed(mtype, preview) then return nil end
     -- Events can arrive before OnUpdate; dead lines must not occupy capacity.
     expire(now)
@@ -383,7 +497,7 @@ render = function(now, mtype, text, opts, preview)
     fs:SetText(text)
     fs:SetAlpha(options.opacity)
     local color = options.customColors and options[stream.name .. "Color"] or opts.color
-    fs:SetTextColor(color[1], color[2], color[3], opts.dim and 0.75 or 1)
+    applyTextColor(fs, not options.customColors and colorOverride or nil, color, opts.dim and 0.75 or 1)
     local size = math.floor(opts.size * options.fontScale)
     local font = options.font == "sans" and "Fonts\\ARIALN.TTF" or baseFont
     if font then fs:SetFont(font, size, options.outline) end
@@ -570,11 +684,16 @@ f:HookScript("OnEvent", function(self, event, mtype)
     if MITIGATION[mtype] then
         if a2 ~= nil and data ~= nil then
             local style = opts
-            if issecretvalue and not issecretvalue(a3) and a3 == true then style = TYPES.DAMAGE_CRIT end
+            local colorOverride
+            if issecretvalue and not issecretvalue(a3) and a3 == true then
+                style = TYPES.DAMAGE_CRIT
+            elseif a3 ~= nil and (not issecretvalue or issecretvalue(a3)) then
+                colorOverride = evaluateSecretBoolColor(a3, TYPES.DAMAGE_CRIT, opts)
+            end
             -- string.format accepts secrets and preserves their marker; only
             -- the public event label is concatenated, never a combat payload.
             local text = string.format("-%s (%s " .. MITIGATION[mtype] .. ")", tostring(data), tostring(a2))
-            render(GetTime(), mtype, text, style)
+            render(GetTime(), mtype, text, style, nil, colorOverride)
         else
             render(GetTime(), mtype, TEXT_LABELS[mtype], opts)
         end
@@ -585,7 +704,11 @@ f:HookScript("OnEvent", function(self, event, mtype)
     if value == nil then return end
     if mtype == "HEAL_ABSORB" or mtype == "HEAL_CRIT_ABSORB" or mtype == "PERIODIC_HEAL_ABSORB" then
         if a3 ~= nil then
-            render(GetTime(), mtype, string.format("+%s (%s absorbed)", tostring(value), tostring(a3)), opts)
+            local colorOverride
+            if issecretvalue and issecretvalue(value) then
+                colorOverride = evaluateSecretAmountColor(mtype, value, opts)
+            end
+            render(GetTime(), mtype, string.format("+%s (%s absorbed)", tostring(value), tostring(a3)), opts, nil, colorOverride)
             return
         end
     end
@@ -600,7 +723,11 @@ f:HookScript("OnEvent", function(self, event, mtype)
     if amount then
         consolidate(GetTime(), mtype, amount, opts, key)
     else
-        render(GetTime(), mtype, tostring(value), opts)
+        local colorOverride
+        if not resource and TYPES[mtype] and issecretvalue and issecretvalue(value) then
+            colorOverride = evaluateSecretAmountColor(mtype, value, opts)
+        end
+        render(GetTime(), mtype, tostring(value), opts, nil, colorOverride)
     end
 end)
 
