@@ -7,6 +7,7 @@
 ## X-Category: Combat
 ## Category: Combat
 ## X-Website: https://github.com/Booyaka101/clearcombattext
+## X-Curse-Project-ID: 1736875
 ## SavedVariables: ClearCombatTextDB
 
 Options.lua

@@ -1,0 +1,16 @@
+package-as: ClearCombatText
+enable-nolib-creation: no
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - .github
+  - .gitignore
+  - curseforge-continuation.md
+  - node_modules
+  - package.json
+  - package-lock.json
+  - secret-lint-baseline.json
+  - test
