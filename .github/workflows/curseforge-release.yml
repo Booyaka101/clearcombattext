@@ -1,0 +1,84 @@
+name: CurseForge Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Git tag to package and upload (for example v0.5.0-beta.2). Leave empty for default ref.'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Build package without uploading to CurseForge (-d)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curseforge-release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check CurseForge API key
+        id: auth
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "run_packager=true" >> "$GITHUB_OUTPUT"
+            echo "Dry run enabled; packaging without uploading to CurseForge."
+          elif [ -z "$CF_API_KEY" ]; then
+            echo "run_packager=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### CurseForge upload skipped"
+              echo ""
+              echo "CF_API_KEY secret not set; skipping CurseForge upload."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "CF_API_KEY secret not set; skipping CurseForge upload."
+          else
+            echo "run_packager=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout target ref
+        if: steps.auth.outputs.run_packager == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Prepare packager arguments
+        id: packager_args
+        if: steps.auth.outputs.run_packager == 'true'
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args="-p 1736875"
+          if [ ! -f .pkgmeta ]; then
+            git fetch origin main
+            git show origin/main:.pkgmeta > "$RUNNER_TEMP/pkgmeta.yaml"
+            args="$args -m $RUNNER_TEMP/pkgmeta.yaml"
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            args="$args -d"
+          fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+          echo "Packager args: $args"
+
+      - name: Package and upload to CurseForge
+        if: steps.auth.outputs.run_packager == 'true'
+        uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_KEY }}
+        with:
+          pandoc: false
+          args: ${{ steps.packager_args.outputs.args }}
