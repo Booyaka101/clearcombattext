@@ -121,6 +121,10 @@ prerelease has not been verified in-game on Forever Beta or Midnight. Native
 verification remains required before a stable release; use 0.4.1 if you need
 the previous stable version.
 
+## Support
+
+If ClearCombatText improves your combat text setup, you can support maintenance via [GitHub Sponsors](https://github.com/sponsors/Booyaka101).
+
 ## License
 
 MIT
