@@ -1,0 +1,67 @@
+{
+  "title": "ClearCombatText",
+  "repo_slug": "clearcombattext",
+  "category": "WOW ADDON / COMBAT",
+  "meta_right": "v0.4.1 · LUA / WOW · MIT",
+  "tagline": "Readable scrolling combat text under the secret-value API with attribution, grouping, and clear crits.",
+  "schematic": "game",
+  "status": "ok",
+  "metrics": [
+    ["RELEASE", "v0.4.1"],
+    ["INTERFACES", "16001, 120100, 120105"],
+    ["SCROLL AREAS", "2 independent"],
+    ["MUTATIONS", "16 / 16 caught"]
+  ],
+  "buttons": [
+    {"label": "QUICK START", "primary": true},
+    {"label": "RELEASE v0.4.1", "primary": false},
+    {"label": "COMMANDS", "primary": false}
+  ],
+  "pipeline": [
+    {
+      "title": "C_CombatText",
+      "lines": ["Player / vehicle events", "No combat-log reading"]
+    },
+    {
+      "title": "Category Gate",
+      "lines": ["Public noise filters", "Skip hidden categories"]
+    },
+    {
+      "title": "Secret Guard",
+      "accent": true,
+      "lines": ["issecretvalue() check", "0.45s public grouping"]
+    },
+    {
+      "title": "Curve Style",
+      "lines": ["C_CurveUtil in C++", "Zero Lua secret branch"]
+    },
+    {
+      "title": "Dual Streams",
+      "lines": ["Incoming + Gains pools", "Up to 64/area (128 max)"]
+    }
+  ],
+  "telemetry_chart": {
+    "subtitle": "VERIFIED LIMITS / TEST HARNESS",
+    "rows": [
+      {"label": "Mutation checks", "pct": 1.0, "value": "16 / 16 rejected", "tone": "forest"},
+      {"label": "Global line ceiling", "pct": 1.0, "value": "128 lines total", "tone": "accent"},
+      {"label": "Area capacity", "pct": 0.5, "value": "4 to 64 (default 8)", "tone": "neutral"},
+      {"label": "Merge window", "pct": 0.45, "value": "0.45s (public only)", "tone": "neutral"}
+    ]
+  },
+  "demo": {
+    "title": "clearcombattext · bash",
+    "lines": [
+      {"kind": "cmd", "text": "npm run test:mutations"},
+      {"kind": "ok", "text": "ALL CHECKS PASSED"},
+      {"kind": "ok", "text": "REGRESSIONS PASSED"},
+      {"kind": "ok", "text": "SETTINGS AND LAYOUT PASSED"},
+      {"kind": "ok", "text": "CURVE STYLING PASSED"},
+      {"kind": "accent", "text": "MUTATION CAUGHT: amount curve styling bypassed"},
+      {"kind": "accent", "text": "MUTATION CAUGHT: boolean curve styling bypassed"}
+    ]
+  },
+  "telemetry": {
+    "github_release": true
+  }
+}
