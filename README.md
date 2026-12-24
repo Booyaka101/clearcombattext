@@ -95,7 +95,7 @@ Install the latest stable release (`v0.4.1`) from [Releases](https://github.com/
   <img alt="ClearCombatText architecture pipeline" src=".github/assets/pipeline-light.svg" width="100%">
 </picture>
 
-Every incoming event passes through public category filtering before touching payloads. `issecretvalue()` gates consolidation so only confirmed public values merge inside a fixed 0.45s window. When `C_CurveUtil` is available, secret numeric damage/healing values and secret mitigation critical flags are styled natively in C++ with zero Lua branching before entering the pooled incoming or gains stream.
+Every incoming event passes through public category filtering before touching payloads. `issecretvalue()` gates consolidation so only confirmed public values merge inside a fixed 0.45s window. Secret numeric amounts stay on static event colors because Blizzard marks `LuaColorCurveObject:Evaluate` and `EvaluateUnpacked` as `AllowedWhenUntainted`, while secret mitigation critical flags still use `C_CurveUtil.EvaluateColorFromBoolean` (`AllowedWhenTainted`) with zero Lua branching before entering the pooled incoming or gains stream.
 
 <br>
 
@@ -112,13 +112,13 @@ Every incoming event passes through public category filtering before touching pa
 + Consolidated line:   1020 x3
 
 - Unsafe Lua path:     compare, measure, or add secret payloads in Lua
-+ ClearCombatText:     pass secrets straight to FontString, style via C_CurveUtil in C++
++ ClearCombatText:     pass secrets straight to FontString, static amount colors, EvaluateColorFromBoolean for crit flags
 ```
 
 | Payload type | Consolidation | Color selection | Layout measurement |
 | --- | --- | --- | --- |
 | Public numeric (`issecretvalue == false`) | Fixed 0.45s window sum (`1020 x3`) | Static, custom area, or resource token color | Fixed row/stack rules |
-| Secret numeric (`issecretvalue == true`) | Display-only, never added | `C_CurveUtil.CreateColorCurve` in C++ (static fallback) | Never measures secret widgets |
+| Secret numeric (`issecretvalue == true`) | Display-only, never added | Static event colors (custom area override; `ColorCurve:Evaluate` is `AllowedWhenUntainted`) | Never measures secret widgets |
 | Secret mitigation crit flag | Display-only | `C_CurveUtil.EvaluateColorFromBoolean` in C++ (static fallback) | Never branches in Lua |
 | Missing `issecretvalue` (older beta) | Disabled globally (display-only) | Static event colors | Fixed row/stack rules |
 
@@ -190,7 +190,7 @@ Demo text is labeled `[Preview]` and always ranks below real events. Starting a 
 
 Built for the WoW Forever beta (interface `16001`) and Midnight retail (`12.1.0` / `120100` and `12.1.5` / `120105`). On clients without `C_CombatText` it stays inert. Missing event APIs are checked before use. Combat event handling uses no protected calls or per-event probe closures; a protected call remains for infrequent unit binding.
 
-Secret payloads are passed to the text widget without length checks, comparisons against their contents, or arithmetic. When Blizzard's `C_CurveUtil` API is available (`CreateColorCurve` and `EvaluateColorFromBoolean`), secret damage/heal amounts and secret mitigation critical flags are styled natively in C++ with zero Lua branching, falling back cleanly to static event colors on older builds or when custom area colors are enabled. Consolidation only uses values confirmed public by `issecretvalue`. On older betas without that detector, all combat payloads are display-only and consolidation is disabled. Existing shared-anchor settings migrate to two separate positions on first login.
+Secret payloads are passed to the text widget without length checks, comparisons against their contents, or arithmetic. `LuaColorCurveObject:Evaluate` and `EvaluateUnpacked` are marked `SecretArguments = "AllowedWhenUntainted"` by Blizzard and reject secret numbers from tainted addon code, so secret numeric amounts use static event colors (or custom area colors). When `C_CurveUtil.EvaluateColorFromBoolean` (`AllowedWhenTainted`) is available, secret mitigation critical flags are still styled without Lua branching, falling back to base mitigation color on older builds or when custom area colors are enabled. Consolidation only uses values confirmed public by `issecretvalue`. On older betas without that detector, all combat payloads are display-only and consolidation is disabled. Existing shared-anchor settings migrate to two separate positions on first login.
 
 </details>
 
@@ -211,7 +211,7 @@ Run `npm ci` followed by `npm test` to execute the pipeline and regression suite
 - Coverage includes Blizzard-shaped heal payloads, secret display paths, vehicle binding, resource grouping, lock states, a 2,000-event burst, expiry, and pool reuse.
 - Settings coverage includes profile snapshots, category filters before payload access, mixed-size spacing in all directions, priority replacement, preview termination, and UI callbacks.
 - Review fixtures cover expiry before the next update, fixed consolidation windows, preview isolation, maximum-size row reuse, screen resizing, draft preservation, and profile confirmations.
-- Curve styling fixtures cover `C_CurveUtil.CreateColorCurve`, `EvaluateColorFromBoolean`, `EvaluateUnpacked`, custom color override precedence, dynamic API availability, and graceful fallback across degraded/older builds.
+- Curve styling fixtures assert that `ColorCurve:Evaluate` and `EvaluateUnpacked` are never called on secret numbers, while verifying `C_CurveUtil.EvaluateColorFromBoolean`, custom color override precedence, and graceful fallback across degraded/older builds.
 - `npm run test:mutations` verifies that 16 deliberate regressions are rejected by the tests.
 
 Payload mappings follow Blizzard's [combat-text handler](https://github.com/Gethe/wow-ui-source/blob/18c6d677b605b312f3d813d498404631fb941977/Interface/AddOns/Blizzard_CombatText/Shared/CombatText.lua).

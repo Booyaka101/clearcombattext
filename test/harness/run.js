@@ -83,7 +83,7 @@ if (process.argv.includes('--mutations')) {
     ['draft protection disabled', 'if dirty or e:HasFocus() then return end', '', 'ui-review.lua'],
     ['preview priority isolation removed', 'if preview then importance = importance - 4 end', '', 'review.lua'],
     ['preview cleanup removed', 'if active[i].preview then discard(i) end', '', 'review.lua'],
-    ['amount curve styling bypassed', 'colorOverride = evaluateSecretAmountColor(mtype, value, opts)', 'colorOverride = nil', 'curves.lua'],
+    ['custom color skipped on secret bool', 'if options.customColors then return nil end', 'if false then return nil end', 'curves.lua'],
     ['boolean curve styling bypassed', 'colorOverride = evaluateSecretBoolColor(a3, TYPES.DAMAGE_CRIT, opts)', 'colorOverride = nil', 'curves.lua'],
   ];
   for (const [name, before, after, driver = 'settings.lua'] of mutations) {

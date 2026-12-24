@@ -1,4 +1,4 @@
--- Native C++ C_CurveUtil styling tests: zero-branch secret color evaluation and graceful fallback.
+-- C_CurveUtil styling tests: secret booleans via AllowedWhenTainted, no tainted ColorCurve evaluation.
 local function expect(cond, msg)
     if not cond then error("ASSERT FAILED: " .. msg, 0) end
 end
@@ -46,57 +46,46 @@ local function makeSecret(hiddenValue, label)
     })
 end
 
--- Helper to install a realistic WoW Midnight C_CurveUtil + CreateColor stub.
-local function installCurveStubs(mode)
+-- Matches WoW's SecretArguments contracts: ColorCurve:Evaluate/EvaluateUnpacked are
+-- AllowedWhenUntainted (reject secrets from tainted addon code), while
+-- C_CurveUtil.EvaluateColorFromBoolean is AllowedWhenTainted.
+local function installCurveStubs()
     Enum = { LuaCurveType = { Linear = 0, Step = 1 } }
     CreateColor = function(r, g, b, a)
         local c = { r = r, g = g, b = b, a = a == nil and 1 or a }
         function c:GetRGBA() return self.r, self.g, self.b, self.a end
         return c
     end
-    local function evalCurve(points, raw)
-        local x = type(raw) == "table" and raw._hidden or raw
-        if type(x) ~= "number" or #points == 0 then return nil end
-        if x <= points[1].x then return points[1].color end
-        for i = 2, #points do
-            if x <= points[i].x then
-                local p0, p1 = points[i - 1], points[i]
-                local t = (x - p0.x) / (p1.x - p0.x)
-                local r0, g0, b0, a0 = p0.color:GetRGBA()
-                local r1, g1, b1, a1 = p1.color:GetRGBA()
-                return CreateColor(
-                    r0 + (r1 - r0) * t,
-                    g0 + (g1 - g0) * t,
-                    b0 + (b1 - b0) * t,
-                    a0 + (a1 - a0) * t
-                )
-            end
-        end
-        return points[#points].color
-    end
     C_CurveUtil = {
-        created = 0,
+        curvesCreated = 0,
+        boolEvaluations = 0,
         CreateColorCurve = function()
-            C_CurveUtil.created = C_CurveUtil.created + 1
-            local curve = { points = {}, curveType = nil }
+            C_CurveUtil.curvesCreated = C_CurveUtil.curvesCreated + 1
+            local curve = { points = {} }
             function curve:SetType(t) self.curveType = t end
             function curve:AddPoint(x, colorObj)
+                if type(x) == "table" and x.secret then
+                    error("Secret values are only allowed during untainted execution for AddPoint")
+                end
                 self.points[#self.points + 1] = { x = x, color = colorObj }
             end
-            if mode == "unpacked" then
-                function curve:EvaluateUnpacked(raw)
-                    local c = evalCurve(self.points, raw)
-                    if not c then return nil end
-                    return c:GetRGBA()
+            function curve:Evaluate(raw)
+                if type(raw) == "table" and raw.secret then
+                    error("Secret values are only allowed during untainted execution for Evaluate")
                 end
-            else
-                function curve:Evaluate(raw)
-                    return evalCurve(self.points, raw)
+                return self.points[1] and self.points[1].color or nil
+            end
+            function curve:EvaluateUnpacked(raw)
+                if type(raw) == "table" and raw.secret then
+                    error("Secret values are only allowed during untainted execution for EvaluateUnpacked")
                 end
+                local c = self.points[1] and self.points[1].color
+                if c then return c:GetRGBA() end
             end
             return curve
         end,
         EvaluateColorFromBoolean = function(flag, onTrue, onFalse)
+            C_CurveUtil.boolEvaluations = C_CurveUtil.boolEvaluations + 1
             local v = flag
             if type(flag) == "table" then v = flag._hidden end
             if v then return onTrue end
@@ -123,51 +112,42 @@ local fallbackMit = lastShown()
 expect(close(fallbackMit.color[1], 0.60) and close(fallbackMit.color[2], 0.60) and close(fallbackMit.color[3], 0.90),
     "fallback mitigation color wrong when C_CurveUtil absent")
 
--- 2. Dynamic availability: installing C_CurveUtil after load immediately activates curves.
-installCurveStubs("object")
+-- 2. Secret numeric payloads stay on static TYPES colors and never call ColorCurve:Evaluate.
+installCurveStubs()
 
--- Incoming secret damage scales smoothly from warm low hit to urgent orange-red heavy hit.
 expire()
-fire("SPELL_DAMAGE", makeSecret(0, "small hit"))
-local lowFs = lastShown()
-expect(close(lowFs.color[1], 1.00) and close(lowFs.color[2], 0.95) and close(lowFs.color[3], 0.70) and close(lowFs.color[4], 1.0),
-    "low secret damage curve color wrong")
+fire("DAMAGE", makeSecret(1234, "melee hit"))
+local meleeFs = lastShown()
+expect(close(meleeFs.color[1], 1.00) and close(meleeFs.color[2], 1.00) and close(meleeFs.color[3], 1.00) and close(meleeFs.color[4], 1.0),
+    "secret DAMAGE color wrong")
 
 expire()
 fire("SPELL_DAMAGE", makeSecret(25000, "heavy hit"))
-local heavyFs = lastShown()
-expect(close(heavyFs.color[1], 1.00) and close(heavyFs.color[2], 0.35) and close(heavyFs.color[3], 0.15) and close(heavyFs.color[4], 1.0),
-    "heavy secret damage curve color wrong")
+local spellFs = lastShown()
+expect(close(spellFs.color[1], 1.00) and close(spellFs.color[2], 0.95) and close(spellFs.color[3], 0.55) and close(spellFs.color[4], 1.0),
+    "secret SPELL_DAMAGE color wrong")
 
--- Periodic secret damage preserves dim alpha (0.75) on its cached curve.
 expire()
 fire("PERIODICAURA_DAMAGE", makeSecret(5000, "dot tick"))
 local dotFs = lastShown()
-expect(close(dotFs.color[1], 1.00) and close(dotFs.color[2], 0.78) and close(dotFs.color[3], 0.25) and close(dotFs.color[4], 0.75),
-    "periodic dim secret damage curve color/alpha wrong")
+expect(close(dotFs.color[1], 0.80) and close(dotFs.color[2], 0.60) and close(dotFs.color[3], 1.00) and close(dotFs.color[4], 0.75),
+    "periodic dim secret damage color/alpha wrong")
 
--- Secret heals and absorbed heals use the gains curve.
 expire()
 fire("HEAL", "Healer", makeSecret(25000, "big heal"))
 local healFs = lastShown()
-expect(close(healFs.color[1], 0.15) and close(healFs.color[2], 1.00) and close(healFs.color[3], 0.72) and close(healFs.color[4], 1.0),
-    "heavy secret heal curve color wrong")
+expect(close(healFs.color[1], 0.10) and close(healFs.color[2], 0.95) and close(healFs.color[3], 0.10) and close(healFs.color[4], 1.0),
+    "secret heal color wrong")
 
 expire()
 fire("HEAL_ABSORB", "Healer", makeSecret(5000, "mid heal"), makeSecret(800, "abs"))
 local absHealFs = lastShown()
-expect(close(absHealFs.color[1], 0.10) and close(absHealFs.color[2], 0.98) and close(absHealFs.color[3], 0.35),
-    "absorbed secret heal curve color wrong")
+expect(close(absHealFs.color[1], 0.10) and close(absHealFs.color[2], 0.95) and close(absHealFs.color[3], 0.10) and close(absHealFs.color[4], 1.0),
+    "absorbed secret heal color wrong")
 
--- Curve caching: repeated calls reuse cached curve objects instead of recreating per event.
-local createdBefore = C_CurveUtil.created
-for i = 1, 5 do
-    expire()
-    fire("SPELL_DAMAGE", makeSecret(1000 * i, "cached hit"))
-end
-expect(C_CurveUtil.created == createdBefore, "curve object was recreated instead of cached")
+expect(C_CurveUtil.curvesCreated == 0, "addon must not allocate or evaluate ColorCurve objects for secret numbers")
 
--- 3. EvaluateColorFromBoolean styles secret mitigation crit flags with zero Lua branching.
+-- 3. EvaluateColorFromBoolean (AllowedWhenTainted) styles secret mitigation crit flags.
 expire()
 fire("BLOCK", makeSecret(1200, "1200"), makeSecret(400, "400"), makeSecret(true, "crit"))
 local critMitFs = lastShown()
@@ -179,31 +159,31 @@ fire("BLOCK", makeSecret(1200, "1200"), makeSecret(400, "400"), makeSecret(false
 local normMitFs = lastShown()
 expect(close(normMitFs.color[1], 0.60) and close(normMitFs.color[2], 0.60) and close(normMitFs.color[3], 0.90) and close(normMitFs.color[4], 0.75),
     "secret non-crit mitigation did not receive base dim color via EvaluateColorFromBoolean")
+expect(C_CurveUtil.boolEvaluations == 2, "expected EvaluateColorFromBoolean to be called for secret mitigation crit flags")
 
--- 4. EvaluateUnpacked-only curve objects also work cleanly.
-installCurveStubs("unpacked")
-expire()
-fire("SPELL_DAMAGE", makeSecret(25000, "unpacked heavy"))
-local unpackedFs = lastShown()
-expect(close(unpackedFs.color[1], 1.00) and close(unpackedFs.color[2], 0.35) and close(unpackedFs.color[3], 0.15),
-    "EvaluateUnpacked curve color wrong")
-
--- 5. Custom area colors override curve styling when enabled.
+-- 4. Custom area colors override both static and boolean-curve styling without calling C_CurveUtil.
 ADDON.SetOption(nil, "incomingColor", { 0.2, 0.4, 0.8 })
 ADDON.SetOption(nil, "customColors", true)
+local boolCallsBefore = C_CurveUtil.boolEvaluations
 expire()
 fire("SPELL_DAMAGE", makeSecret(25000, "custom override"))
 local customFs = lastShown()
 expect(close(customFs.color[1], 0.2) and close(customFs.color[2], 0.4) and close(customFs.color[3], 0.8),
-    "custom area color did not override curve styling")
+    "custom area color did not override static damage color")
+expire()
+fire("BLOCK", makeSecret(1200, "1200"), makeSecret(400, "400"), makeSecret(true, "crit"))
+local customMitFs = lastShown()
+expect(close(customMitFs.color[1], 0.2) and close(customMitFs.color[2], 0.4) and close(customMitFs.color[3], 0.8),
+    "custom area color did not override EvaluateColorFromBoolean styling")
+expect(C_CurveUtil.boolEvaluations == boolCallsBefore, "EvaluateColorFromBoolean must not run when customColors is enabled")
 ADDON.SetOption(nil, "customColors", false)
 
--- 6. Malformed or partial C_CurveUtil surfaces fall back gracefully without throwing.
+-- 5. Malformed or partial C_CurveUtil surfaces fall back gracefully without throwing.
 for _, broken in ipairs({
     function() C_CurveUtil = {} end,
-    function() C_CurveUtil = { CreateColorCurve = true, EvaluateColorFromBoolean = true } end,
-    function() C_CurveUtil = { CreateColorCurve = function() return {} end, EvaluateColorFromBoolean = function() return nil end } end,
-    function() installCurveStubs("object"); CreateColor = nil end,
+    function() C_CurveUtil = { EvaluateColorFromBoolean = true } end,
+    function() C_CurveUtil = { EvaluateColorFromBoolean = function() return nil end } end,
+    function() installCurveStubs(); CreateColor = nil end,
     function() C_CurveUtil = nil; CreateColor = nil end,
 }) do
     broken()
