@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-beta.3 - 2026-12-25
+
+### Fixed
+
+- **Removed tainted `ColorCurve` evaluation on secret combat payloads (#7).** Blizzard marks both `LuaColorCurveObject:Evaluate` and `EvaluateUnpacked` as `SecretArguments = "AllowedWhenUntainted"`, so `v0.5.0-beta.2` threw on every secret hit and heal. Secret numeric amounts now use static `TYPES` colors (or custom area colors), while `C_CurveUtil.EvaluateColorFromBoolean` (`AllowedWhenTainted`) remains for secret mitigation critical flags.
+- **Updated curve tests and docs (`test/harness/curves.lua`, `test/harness/run.js`, `README.md`, `.github/readme-spec.json`).** Stubs now reject secret arguments on `ColorCurve:AddPoint`, `Evaluate`, and `EvaluateUnpacked`, assert zero `CreateColorCurve` calls on secret numbers, and verify `customColors` skips `EvaluateColorFromBoolean` (16/16 mutations).
+
 ## 0.5.0-beta.2 - 2026-12-20
 
 ### Added

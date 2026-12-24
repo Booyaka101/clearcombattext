@@ -57,7 +57,7 @@
       {"kind": "ok", "text": "REGRESSIONS PASSED"},
       {"kind": "ok", "text": "SETTINGS AND LAYOUT PASSED"},
       {"kind": "ok", "text": "CURVE STYLING PASSED"},
-      {"kind": "accent", "text": "MUTATION CAUGHT: amount curve styling bypassed"},
+      {"kind": "accent", "text": "MUTATION CAUGHT: custom color skipped on secret bool"},
       {"kind": "accent", "text": "MUTATION CAUGHT: boolean curve styling bypassed"}
     ]
   },
