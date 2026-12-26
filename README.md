@@ -15,7 +15,7 @@
   <a href="https://github.com/Booyaka101/clearcombattext/releases/latest"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-2-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-2-light.svg">
-    <img alt="Release v0.4.1" src=".github/assets/btn-2-light.svg" height="34">
+    <img alt="Release v0.5.0" src=".github/assets/btn-2-light.svg" height="34">
   </picture></a>&nbsp;
   <a href="#commands"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-3-dark.svg">
@@ -57,7 +57,7 @@ ClearCombatText uses Blizzard's `C_CombatText` API to display incoming combat te
 
 ## Quick Start
 
-Install the latest stable release (`v0.4.1`) from [Releases](https://github.com/Booyaka101/clearcombattext/releases/latest) into your WoW `Interface/AddOns/ClearCombatText` folder (or install the `0.5.0` beta prerelease only if testing Forever Beta or Midnight changes).
+Install the latest stable release (`v0.5.0`) from [Releases](https://github.com/Booyaka101/clearcombattext/releases/latest) or CurseForge into your WoW `Interface/AddOns/ClearCombatText` folder.
 
 ```text
 /cct config        # Open settings; edits save immediately and preview live
@@ -200,7 +200,7 @@ Secret payloads are passed to the text widget without length checks, comparisons
 - Low-health, low-mana, and rune-readiness detection are not implemented.
 - A partial mitigation line shows damage taken and the mitigated amount; secret critical flags are styled natively via `C_CurveUtil.EvaluateColorFromBoolean` when available (falling back to base mitigation color on older builds without `C_CurveUtil`) without ever branching in Lua.
 - Resource colors are only selected when the resource token is public.
-- The headless harness is not a native WoW secret/taint emulator. The `0.5.0` beta prerelease has not been verified in-game on Forever Beta or Midnight. Native verification remains required before a stable release; use `0.4.1` if you need the previous stable version.
+- The headless harness is not a native WoW secret/taint emulator. `0.5.0-beta.3` was confirmed error-free in-game on WoW Forever (#7); Midnight retail (`12.1.x`) has not yet been separately verified in-game.
 
 </details>
 
